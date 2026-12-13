@@ -385,6 +385,40 @@ bool crosses_edge(const Point& start, const Point& end, const Point& first, cons
     return move > 0 && move < 1 && edge > 0 && edge < 1;
 }
 
+bool inside_cell(const Block& block, std::uint16_t cell, const Point& point)
+{
+    const auto& corners = block.mesh->cells[cell];
+    double min_side = 0;
+    double max_side = 0;
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+        const auto& first = block.vertices[corners[i]];
+        const auto& second = block.vertices[corners[(i + 1) % corners.size()]];
+        const auto side = (second.x - first.x) * (point.z - first.z)
+                        - (second.z - first.z) * (point.x - first.x);
+        min_side = std::min(min_side, side);
+        max_side = std::max(max_side, side);
+    }
+    return min_side == 0 || max_side == 0;
+}
+
+bool dungeon_step_reaches(const Point& start, const Point& point, const Point& first, const Point& second,
+                         const Block& target, std::uint16_t cell)
+{
+    const Point stored{static_cast<float>(point.x), static_cast<float>(point.y), static_cast<float>(point.z)};
+    const auto length = distance_xz(start, stored);
+    if (!length)
+        return false;
+    // The server extends very short moves, encodes the target as integers and stops within 0.5.
+    auto end = blend(start, stored, std::max(1.0, 5.0 / length));
+    end.x = std::trunc(end.x);
+    end.z = std::trunc(end.z);
+    const auto travel = distance_xz(start, end);
+    if (travel <= 0.5 || !inside_cell(target, cell, end))
+        return false;
+    const auto arrival = blend(start, end, 1.0 - 0.5 / travel);
+    return crosses_edge(start, arrival, first, second) && inside_cell(target, cell, arrival);
+}
+
 std::optional<Point> waypoint(const Block& from, std::uint16_t source, const Edge& exit,
                               const Block& to, std::uint16_t target, const Edge& entry)
 {
@@ -396,25 +430,34 @@ std::optional<Point> waypoint(const Block& from, std::uint16_t source, const Edg
     const auto& source_second = from.vertices[exit.second];
     const auto source_middle = blend(source_first, source_second, 0.5);
     const auto target_middle = blend(first, second, 0.5);
-    std::optional<Point> best;
-    double score = std::numeric_limits<double>::infinity();
-    for (const double fraction : {0.5, 0.3, 0.7, 0.2, 0.8}) {
-        const auto crossing = blend(first, second, fraction);
-        const auto distance = distance_xz(crossing, destination);
-        const auto point = blend(crossing, destination, distance ? std::min(0.40, 12.0 / distance) : 0.40);
-        if (!crosses_edge(start, point, source_first, source_second))
-            continue;
-        const auto blocked = [&](const Circle& circle) { return hits_circle(circle, start, point); };
-        if (std::any_of(from.circles.begin(), from.circles.end(), blocked)
-            || std::any_of(to.circles.begin(), to.circles.end(), blocked))
-            continue;
-        const auto value = distance_xz(point, target_middle) + distance_xz(point, source_middle);
-        if (value < score) {
-            score = value;
-            best = point;
+    constexpr double normal_inset = 12.0;
+    // A point deeper inside a skewed triangle can steer the approach past its shared edge.
+    for (const double inset : {normal_inset, 6.0, 3.0, 2.0, 1.0, 0.5}) {
+        std::optional<Point> best;
+        double score = std::numeric_limits<double>::infinity();
+        for (const double fraction : {0.5, 0.3, 0.7, 0.2, 0.8}) {
+            const auto crossing = blend(first, second, fraction);
+            const auto distance = distance_xz(crossing, destination);
+            const auto point = blend(crossing, destination, distance ? std::min(0.40, inset / distance) : 0.40);
+            if (!crosses_edge(start, point, source_first, source_second))
+                continue;
+            if (inset != normal_inset
+                && !dungeon_step_reaches(start, point, source_first, source_second, to, target))
+                continue;
+            const auto blocked = [&](const Circle& circle) { return hits_circle(circle, start, point); };
+            if (std::any_of(from.circles.begin(), from.circles.end(), blocked)
+                || std::any_of(to.circles.begin(), to.circles.end(), blocked))
+                continue;
+            const auto value = distance_xz(point, target_middle) + distance_xz(point, source_middle);
+            if (value < score) {
+                score = value;
+                best = point;
+            }
         }
+        if (best)
+            return best;
     }
-    return best;
+    return std::nullopt;
 }
 
 void intra_routes(Block& block)
