@@ -1,39 +1,39 @@
 # AINavDungeonSRO
 
-Dos herramientas de Windows x86 para la navegación y la recuperación de monstruos en servidores vSRO. Descarga los ejecutables en [Releases](https://github.com/Gomixxxxx/ainavdungeonsro/releases). Puedes abrirlos con doble clic. No requieren instalar Python.
+Two Windows x86 tools for dungeon navigation and monster recovery on vSRO servers. Download the executables from [Releases](https://github.com/Gomixxxxx/ainavdungeonsro/releases) and double-click either one to open it.
 
-## Generador de AINavData
+## AINavData generator
 
-El servidor usa los archivos `AINavData_<región>.dat` para elegir puntos de paso entre las celdas de un dungeon. Si la tabla se generó para otra versión de la malla, sus índices pueden quedar fuera de rango y los monstruos pueden atascarse cuando intentan regresar a su zona de origen.
+The GameServer uses `AINavData_<region>.dat` files to choose waypoints between dungeon cells. If a routing table was generated for a different version of the mesh, cell indexes can fall outside the table and monsters can get stuck while returning to their spawn area.
 
-`AINavDataGenerator.exe` vuelve a calcular las rutas a partir del DOF y de las mallas BSR/BMS que usa el servidor. Admite un archivo individual o todos los DOF de una carpeta y sus subcarpetas.
+`AINavDataGenerator.exe` recalculates routes from the DOF and the BSR/BMS meshes used by the server. It accepts a single DOF or processes all DOFs in a folder and its subfolders.
 
-1. Abre `AINavDataGenerator.exe` y selecciona la carpeta `Data` extraída del servidor. Debe incluir `dungeon/dungeoninfo.txt` y los recursos referenciados por el DOF.
-2. Elige un archivo DOF o una carpeta de DOF. Selecciona una carpeta de salida aparte.
-3. Revisa el resumen. El generador indica qué archivos produjo y qué pares de celdas o portales quedaron sin ruta.
-4. Detén el GameServer. Mueve el DAT anterior a una carpeta de respaldo **fuera de `Data/navmesh`**, copia el DAT generado a `Data/navmesh` y vuelve a iniciar el servidor.
+1. Open `AINavDataGenerator.exe` and select the server's extracted `Data` folder. It must contain `dungeon/dungeoninfo.txt` and the resources referenced by the DOF.
+2. Select a DOF file or a folder containing DOFs. Choose a separate output folder.
+3. Review the summary for the generated files, unreachable cell pairs, and portals with no traversable connection.
+4. Stop the GameServer. Back up the old DAT **outside `Data/navmesh`**, copy the generated DAT into `Data/navmesh`, and restart the server.
 
-La validación de una ruta durante el juego sigue a cargo del servidor. El generador calcula rutas con la geometría y las conexiones de los archivos.
+The generator builds routes from the geometry and connections in the files. The GameServer validates movement at runtime.
 
-## Parcheador de recuperación de monstruos
+## Monster recovery patcher
 
-Cuando el GameServer detecta un monstruo atascado, puede liberar su cupo mientras el monstruo sigue vivo. El spawn crea entonces un reemplazo y los monstruos pueden acumularse si el atasco se repite.
+When the GameServer detects a stuck monster, it can free the spawn slot while the monster is still alive. The spawn then creates a replacement. If the problem repeats, monsters can accumulate.
 
-`PatchGameServerMobRecovery.exe` aplica un parche a GameServer legacy x86 compatibles. Cuando se dispara el detector de atasco, conserva el cupo del monstruo vivo y encola su regreso al nido si el destino es válido. La compatibilidad se comprueba por las instrucciones y estructuras del ejecutable que usa el parche.
+`PatchGameServerMobRecovery.exe` patches compatible legacy x86 GameServer builds. When the stuck detector triggers, the monster keeps its spawn slot while alive, and the GameServer queues a return to its spawn point if the destination is valid. The patcher checks the instructions and structures it relies on before applying the patch.
 
-1. Abre `PatchGameServerMobRecovery.exe` y selecciona tu `SR_GameServer.exe`.
-2. Guarda la copia parcheada con otro nombre. Si el código del ejecutable no coincide, el parcheador muestra un error.
-3. Detén el GameServer, guarda el ejecutable anterior como respaldo y coloca la copia parcheada con el nombre habitual. Inicia el servidor y comprueba que el mismo monstruo vuelva a su nido sin generar un reemplazo adicional.
+1. Open `PatchGameServerMobRecovery.exe` and select your `SR_GameServer.exe`.
+2. Save the patched copy under a different name. The patcher reports an error if the executable is incompatible.
+3. Stop the GameServer, back up the existing executable, and install the patched copy under the original filename. Start the server and check that the same monster returns to its spawn point without an extra replacement appearing.
 
-## Compilar
+## Build
 
-Usa Visual Studio con el componente de desarrollo de escritorio en C++ y CMake 3.20 o posterior. Ejecuta estos comandos desde la raíz del repositorio.
+Install Visual Studio with the **Desktop development with C++** workload and CMake 3.20 or newer. Run these commands from the repository root.
 
 ```powershell
 cmake -S . -B build -A Win32
 cmake --build build --config Release
 ```
 
-Los ejecutables se guardan en `build/Release`. El runtime de C++ se enlaza de forma estática en la compilación de Release.
+The executables are written to `build/Release`. The Release build statically links the C++ runtime.
 
-También puedes ejecutar ambas herramientas con `--help` desde una terminal para consultar los argumentos disponibles.
+Run either tool with `--help` to view its command-line options.
